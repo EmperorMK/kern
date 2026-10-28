@@ -1,0 +1,22 @@
+// Kern's deploy configuration. Deploy lives in Trey's Cloudflare account;
+// nothing about Kern is published to GitHub, so this file is the hosting truth.
+{
+  "name": "kern",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-10-01",
+
+  // Forge bookkeeping database. Create once with:
+  //   wrangler d1 create kern
+  // then paste the returned database_id below and run:
+  //   npm run d1:schema
+  "d1_databases": [
+    { "binding": "DB", "database_name": "kern", "database_id": "PENDING_D1_CREATE" }
+  ]
+
+  // Cloudflare Artifacts binding. The exact wrangler key ships with the
+  // Artifacts beta docs (developers.cloudflare.com/artifacts); declare it
+  // here once beta access is enabled on the account, then redeploy. The
+  // worker treats a missing binding as an explicit, readable error rather
+  // than a crash, so uncommenting this is the only code-visible change.
+  // ,"artifacts": [{ "binding": "ARTIFACTS" }]
+}
