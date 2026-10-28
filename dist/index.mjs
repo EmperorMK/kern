@@ -1781,20 +1781,34 @@ async function sha256Hex(input) {
   const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(input));
   return [...new Uint8Array(digest)].map((b) => b.toString(16).padStart(2, "0")).join("");
 }
+async function registry(env, op, args = {}) {
+  const stub = env.REGISTRY.get(env.REGISTRY.idFromName("registry"));
+  const res = await stub.fetch("https://registry/", {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ op, args })
+  });
+  const body = await res.json();
+  if (!res.ok || !body.ok) throw new Error(`registry ${op} failed: ${body.error ?? res.status}`);
+  return body.data;
+}
 async function getRepo(env, name) {
-  return env.DB.prepare("SELECT name, description, is_private, created_at FROM repos WHERE name = ?1").bind(name).first();
+  return registry(env, "getRepo", { name });
 }
 async function listRepos(env) {
-  const { results } = await env.DB.prepare("SELECT name, description, is_private, created_at FROM repos ORDER BY created_at DESC").all();
-  return results;
+  return registry(env, "listRepos");
 }
 async function createRepo(env, name, description) {
-  const res = await env.DB.prepare("INSERT OR IGNORE INTO repos (name, description, is_private, created_at) VALUES (?1, ?2, 1, ?3)").bind(name, description, Math.floor(Date.now() / 1e3)).run();
-  return (res.meta.changes ?? 0) > 0;
+  const { created } = await registry(env, "createRepo", {
+    name,
+    description,
+    created_at: Math.floor(Date.now() / 1e3)
+  });
+  return created;
 }
 async function audit(env, action, detail) {
   try {
-    await env.DB.prepare("INSERT INTO audit_log (at, action, detail) VALUES (?1, ?2, ?3)").bind(Math.floor(Date.now() / 1e3), action, detail).run();
+    await registry(env, "audit", { at: Math.floor(Date.now() / 1e3), action, detail });
   } catch {
   }
 }
@@ -1811,24 +1825,23 @@ async function mintToken(env, label, scope, ttlSeconds) {
     expires_at: ttlSeconds === null ? null : now + ttlSeconds,
     revoked_at: null
   };
-  await env.DB.prepare("INSERT INTO tokens (id, token_hash, name, scope, created_at, expires_at) VALUES (?1, ?2, ?3, ?4, ?5, ?6)").bind(row.id, row.token_hash, row.name, row.scope, row.created_at, row.expires_at).run();
+  await registry(env, "insertToken", { row });
   return { row, plaintext };
 }
 async function lookupToken(env, plaintext) {
   if (!plaintext) return null;
-  const row = await env.DB.prepare("SELECT id, token_hash, name, scope, created_at, expires_at, revoked_at FROM tokens WHERE token_hash = ?1").bind(await sha256Hex(plaintext)).first();
+  const row = await registry(env, "lookupTokenByHash", { hash: await sha256Hex(plaintext) });
   if (!row) return null;
   if (row.revoked_at !== null) return null;
   if (row.expires_at !== null && row.expires_at < Math.floor(Date.now() / 1e3)) return null;
   return row;
 }
 async function revokeToken(env, id) {
-  const res = await env.DB.prepare("UPDATE tokens SET revoked_at = ?1 WHERE id = ?2 AND revoked_at IS NULL").bind(Math.floor(Date.now() / 1e3), id).run();
-  return (res.meta.changes ?? 0) > 0;
+  const { revoked } = await registry(env, "revokeToken", { id, at: Math.floor(Date.now() / 1e3) });
+  return revoked;
 }
 async function listTokens(env) {
-  const { results } = await env.DB.prepare("SELECT id, token_hash, name, scope, created_at, expires_at, revoked_at FROM tokens ORDER BY created_at DESC").all();
-  return results;
+  return registry(env, "listTokens");
 }
 function scopeCovers(have, need) {
   if (have === "admin") return true;
@@ -1894,7 +1907,7 @@ function engineFor(env) {
   }
   return {
     // Fetching the /init path materializes the DO (and its SQLite schema)
-    // so the D1 registry never claims a repo with no storage behind it.
+    // so the registry never claims a repo with no storage behind it.
     async create(name) {
       await repoStub(env, name).fetch("https://do/init");
     },
@@ -6067,6 +6080,90 @@ var KernRepo = class {
   }
 };
 
+// src/registry.ts
+var KernRegistry = class {
+  constructor(state) {
+    this.state = state;
+    state.storage.sql.exec(`
+      CREATE TABLE IF NOT EXISTS repos (
+        name TEXT PRIMARY KEY,
+        description TEXT NOT NULL DEFAULT '',
+        is_private INTEGER NOT NULL DEFAULT 1,
+        created_at INTEGER NOT NULL
+      );
+      CREATE TABLE IF NOT EXISTS tokens (
+        id TEXT PRIMARY KEY,
+        token_hash TEXT NOT NULL,
+        name TEXT NOT NULL DEFAULT '',
+        scope TEXT NOT NULL CHECK (scope IN ('read', 'write', 'admin')),
+        created_at INTEGER NOT NULL,
+        expires_at INTEGER,
+        revoked_at INTEGER
+      );
+      CREATE INDEX IF NOT EXISTS idx_tokens_hash ON tokens (token_hash);
+      CREATE TABLE IF NOT EXISTS audit_log (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        at INTEGER NOT NULL,
+        action TEXT NOT NULL,
+        detail TEXT NOT NULL DEFAULT ''
+      );
+      CREATE INDEX IF NOT EXISTS idx_audit_at ON audit_log (at);
+    `);
+  }
+  state;
+  async fetch(request) {
+    if (request.method !== "POST") {
+      return new Response("registry speaks JSON over POST", { status: 405 });
+    }
+    const { op, args } = await request.json();
+    try {
+      return Response.json({ ok: true, data: await this.dispatch(String(op), args ?? {}) });
+    } catch (err2) {
+      return Response.json({ ok: false, error: err2.message });
+    }
+  }
+  async dispatch(op, args) {
+    switch (op) {
+      case "getRepo":
+        return this.one("SELECT name, description, is_private, created_at FROM repos WHERE name = ?", [args.name]);
+      case "listRepos":
+        return this.all("SELECT name, description, is_private, created_at FROM repos ORDER BY created_at DESC");
+      case "createRepo": {
+        if (this.one("SELECT 1 FROM repos WHERE name = ?", [args.name])) return { created: false };
+        this.state.storage.sql.exec("INSERT INTO repos (name, description, is_private, created_at) VALUES (?, ?, 1, ?)", args.name, args.description, args.created_at);
+        return { created: true };
+      }
+      case "audit":
+        this.state.storage.sql.exec("INSERT INTO audit_log (at, action, detail) VALUES (?, ?, ?)", args.at, args.action, args.detail);
+        return {};
+      case "insertToken": {
+        const row = args.row;
+        this.state.storage.sql.exec("INSERT INTO tokens (id, token_hash, name, scope, created_at, expires_at) VALUES (?, ?, ?, ?, ?, ?)", row.id, row.token_hash, row.name, row.scope, row.created_at, row.expires_at);
+        return {};
+      }
+      case "lookupTokenByHash":
+        return this.one("SELECT id, token_hash, name, scope, created_at, expires_at, revoked_at FROM tokens WHERE token_hash = ?", [args.hash]);
+      case "revokeToken": {
+        const row = this.one("SELECT revoked_at FROM tokens WHERE id = ?", [args.id]);
+        if (!row || row.revoked_at !== null) return { revoked: false };
+        this.state.storage.sql.exec("UPDATE tokens SET revoked_at = ? WHERE id = ?", args.at, args.id);
+        return { revoked: true };
+      }
+      case "listTokens":
+        return this.all("SELECT id, token_hash, name, scope, created_at, expires_at, revoked_at FROM tokens ORDER BY created_at DESC");
+      default:
+        throw new Error(`unknown registry op "${op}"`);
+    }
+  }
+  one(sql, params = []) {
+    const rows = this.state.storage.sql.exec(sql, ...params).toArray();
+    return rows.length ? rows[0] : null;
+  }
+  all(sql, params = []) {
+    return this.state.storage.sql.exec(sql, ...params).toArray();
+  }
+};
+
 // src/index.ts
 var app = new Hono3();
 app.get(
@@ -6103,7 +6200,7 @@ app.post("/kern/tokens", requireScope("admin"), async (c) => {
   await audit(c.env, "token:mint", `id=${row.id} scope=${scope} by ${c.get("token").name}`);
   return c.json({ id: row.id, scope: row.scope, expires_at: row.expires_at, token: plaintext }, 201);
 });
-app.get("/kern/tokens", requireScope("admin"), (c) => c.json(listTokens(c.env)));
+app.get("/kern/tokens", requireScope("admin"), async (c) => c.json(await listTokens(c.env)));
 app.delete("/kern/tokens/:id", requireScope("admin"), async (c) => {
   const ok = await revokeToken(c.env, c.req.param("id") ?? "");
   return ok ? c.json({ revoked: c.req.param("id") }) : c.json({ error: "no such live token" }, 404);
@@ -6122,6 +6219,7 @@ app.post("/ui/repos", requireScope("write"), createRepoForm);
 app.get("/", (c) => c.redirect("/ui", 302));
 var index_default = app;
 export {
+  KernRegistry,
   KernRepo,
   index_default as default
 };
