@@ -17,7 +17,7 @@ export function engineFor(env: Env): Engine {
   }
   return {
     // Fetching the /init path materializes the DO (and its SQLite schema)
-    // so the D1 registry never claims a repo with no storage behind it.
+    // so the registry never claims a repo with no storage behind it.
     async create(name) {
       await repoStub(env, name).fetch('https://do/init');
     },

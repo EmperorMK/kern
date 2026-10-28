@@ -36,8 +36,8 @@ app.post('/kern/repos', requireScope('admin'), async (c) => {
     return c.json({ error: `repo "${name}" already exists` }, 409);
   }
   try {
-    // Engine first, registry second: the D1 row is only written once the
-    // DO exists, so the registry never claims a repo with no storage.
+    // Engine first, registry second: the registry row is only written once
+    // the DO exists, so the registry never claims a repo with no storage.
     await engineFor(c.env).create(name);
     await createRepo(c.env, name, body.description?.slice(0, 200) ?? '');
     await audit(c.env, 'repo:create', `${name} by ${c.get('token').name}`);
@@ -57,7 +57,7 @@ app.post('/kern/tokens', requireScope('admin'), async (c) => {
   return c.json({ id: row.id, scope: row.scope, expires_at: row.expires_at, token: plaintext }, 201);
 });
 
-app.get('/kern/tokens', requireScope('admin'), (c) => c.json(listTokens(c.env)));
+app.get('/kern/tokens', requireScope('admin'), async (c) => c.json(await listTokens(c.env)));
 
 app.delete('/kern/tokens/:id', requireScope('admin'), async (c) => {
   const ok = await revokeToken(c.env, (c.req.param('id') ?? ''));
@@ -90,3 +90,4 @@ export default app;
 // The Durable Object class must be exported from the entry module for the
 // runtime to wire it to the REPOS binding.
 export { KernRepo } from './engine/do';
+export { KernRegistry } from './registry';

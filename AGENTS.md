@@ -19,7 +19,8 @@ or any external git host.
 
 ## Layout
 
-- src/index.ts routing; src/auth.ts credentials; src/db.ts D1 bookkeeping;
+- src/index.ts routing; src/auth.ts credentials; src/db.ts registry client
+  (the bookkeeping lives in the KernRegistry Durable Object, src/registry.ts);
   src/git.ts Smart HTTP gateway; src/ui.ts server-rendered pages.
 - src/engine/ is the git brain: store (seam), packline (pkt-line codec),
   packio (packfile read/write), gitprotocol (v0 advertisement, upload-pack,
@@ -29,7 +30,10 @@ or any external git host.
 
 ## Deploy
 
-Deploy happens in the owner's Cloudflare account via the API: create the D1
-database, apply schema.sql, upload the esbuild bundle (dist/index.js), set the
-ADMIN_TOKEN secret, attach the custom domain. `npm run build` bundles with
-esbuild; `npm run typecheck` gates every change.
+Deploy happens in the owner's Cloudflare account via the API: upload the
+service-worker bundle (scripts/build-sw.sh, dist/index.sw.js), set the
+ADMIN_TOKEN secret, attach the custom domain. The SW bundle is the deployable
+artifact: the upload path available here sends JS parts with a Content-Type
+the Cloudflare API parses as CommonJS, which rejects the ES-module bundle, and
+the SW format needs no module content type. `npm run typecheck` gates every
+change; `npm run test` runs the engine end-to-end against real git.

@@ -34,7 +34,7 @@ export async function resolveToken(c: Context<AppEnv>): Promise<TokenRow | null>
   }
   const basic = parseBasic(auth);
   if (basic) {
-    // The admin credential is minted outside D1 (wrangler secret), so it is
+    // The admin credential is minted outside the registry (a deployment secret), so it is
     // matched directly here rather than through the token table.
     if (basic.pass === env.ADMIN_TOKEN) {
       return { id: 'admin', token_hash: '', name: 'admin', scope: 'admin', created_at: 0, expires_at: null, revoked_at: null };

@@ -100,8 +100,8 @@ export async function createRepoForm(c: Context<AppEnv>): Promise<Response> {
     return c.text(`repo "${name}" already exists`, 409);
   }
   try {
-    // Engine first, registry second: the D1 row is only written once the
-    // storage exists, so the registry never claims a repo with none behind it.
+    // Engine first, registry second: the registry row is only written once
+    // the storage exists, so the registry never claims a repo with none behind it.
     await engineFor(c.env).create(name);
     await createRepo(c.env, name, description);
     await audit(c.env, 'repo:create', `${name} by ${c.get('token').name}`);

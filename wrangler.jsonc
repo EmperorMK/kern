@@ -1,19 +1,19 @@
 {
   // Kern: single-owner git forge on Cloudflare Workers.
   // Storage: one Durable Object (KernRepo) per repository; DO SQLite holds
-  // that repo's object database and refs. DB (D1) holds the registry, the
-  // token table (hashes only) and the audit log. ADMIN_TOKEN is a secret
-  // set with `wrangler secret put ADMIN_TOKEN`.
+  // that repo's object database and refs. A second DO (KernRegistry) holds
+  // the registry: repos, token hashes, audit log. ADMIN_TOKEN is a secret
+  // set at deploy time.
   "name": "kern",
   "main": "dist/index.js",
   "compatibility_date": "2026-10-01",
-  "d1_databases": [
-    { "binding": "DB", "database_name": "kern", "database_id": "c6c8115c-172d-4c4a-bb37-fb24cd4f5bad" }
-  ],
   "durable_objects": {
-    "bindings": [{ "name": "REPOS", "class_name": "KernRepo" }]
+    "bindings": [
+      { "name": "REPOS", "class_name": "KernRepo" },
+      { "name": "REGISTRY", "class_name": "KernRegistry" }
+    ]
   },
   "migrations": [
-    { "tag": "v1", "new_sqlite_classes": ["KernRepo"] }
+    { "tag": "v1", "new_sqlite_classes": ["KernRepo", "KernRegistry"] }
   ]
 }

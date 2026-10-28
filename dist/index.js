@@ -5634,7 +5634,7 @@ function inflateOne(buf, start) {
     inf.push(buf.subarray(i, i + 1));
     if (inf.ended) {
       if (inf.err >= 0) return { data: new Uint8Array(inf.result), next: i + 1 };
-      throw new Error(`zlib stream failed at ${i}: ${inf.strm?.msg ?? "unknown"}`);
+      throw new Error(`zlib stream failed at byte ${i}, pako err ${inf.err}`);
     }
   }
   inf.push(
@@ -5754,7 +5754,8 @@ async function parsePack(buf, externalBase) {
       if (e.type === OBJ_OFS_DELTA || e.type === OBJ_REF_DELTA) {
         let base = e.baseRef ? bySha.get(e.baseRef) : byStart.get(e.baseOfs);
         if (!base && e.baseRef && externalBase) {
-          base = await externalBase(e.baseRef);
+          const found = await externalBase(e.baseRef);
+          if (found) base = found;
         }
         if (!base) {
           next.push(e);

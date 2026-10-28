@@ -1,11 +1,11 @@
 /**
  * Kern's worker environment: the bindings this deployment is wired with.
- * DB holds the registry and audit log; REPOS holds one Durable Object per
- * repository (the actual git object stores); ADMIN_TOKEN is the bootstrap
- * credential minted outside D1.
+ * REPOS holds one Durable Object per repository (the git object stores) and
+ * REGISTRY holds the bookkeeping DO; ADMIN_TOKEN is the bootstrap credential
+ * minted outside both.
  */
 export interface Env {
-  DB: D1Database;
   REPOS: DurableObjectNamespace;
+  REGISTRY: DurableObjectNamespace;
   ADMIN_TOKEN: string;
 }

@@ -1,7 +1,9 @@
 /**
- * D1 access: the forge's bookkeeping only. Which repos exist, which tokens
- * are valid, what happened. Git content lives in the Durable Objects
- * (src/engine/); the split keeps storage swappable without touching this.
+ * Registry access. The forge's bookkeeping (repos, token hashes, audit log)
+ * lives in the KernRegistry Durable Object (src/registry.ts); this module is
+ * its client and keeps the same surface the handlers already know. Git
+ * content lives in the per-repo Durable Objects (src/engine/); the split
+ * keeps storage swappable without touching this.
  */
 import type { Env } from './env';
 
@@ -31,28 +33,35 @@ export async function sha256Hex(input: string): Promise<string> {
   return [...new Uint8Array(digest)].map((b) => b.toString(16).padStart(2, '0')).join('');
 }
 
+/** One round trip per call. The registry DO serializes its requests, so a
+ * token minted by one request is already visible to the next. */
+async function registry<R>(env: Env, op: string, args: Record<string, unknown> = {}): Promise<R> {
+  const stub = env.REGISTRY.get(env.REGISTRY.idFromName('registry'));
+  const res = await stub.fetch('https://registry/', {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ op, args }),
+  });
+  const body = (await res.json()) as { ok: boolean; data?: R; error?: string };
+  if (!res.ok || !body.ok) throw new Error(`registry ${op} failed: ${body.error ?? res.status}`);
+  return body.data as R;
+}
+
 export async function getRepo(env: Env, name: string): Promise<RepoRow | null> {
-  return env.DB
-    .prepare('SELECT name, description, is_private, created_at FROM repos WHERE name = ?1')
-    .bind(name)
-    .first<RepoRow>();
+  return registry<RepoRow | null>(env, 'getRepo', { name });
 }
 
 export async function listRepos(env: Env): Promise<RepoRow[]> {
-  const { results } = await env.DB
-    .prepare('SELECT name, description, is_private, created_at FROM repos ORDER BY created_at DESC')
-    .all<RepoRow>();
-  return results;
+  return registry<RepoRow[]>(env, 'listRepos');
 }
 
 export async function createRepo(env: Env, name: string, description: string): Promise<boolean> {
-  // INSERT OR IGNORE: the name is the primary key, so a race between two
-  // create calls resolves to one row, and the caller reports the loser.
-  const res = await env.DB
-    .prepare('INSERT OR IGNORE INTO repos (name, description, is_private, created_at) VALUES (?1, ?2, 1, ?3)')
-    .bind(name, description, Math.floor(Date.now() / 1000))
-    .run();
-  return (res.meta.changes ?? 0) > 0;
+  const { created } = await registry<{ created: boolean }>(env, 'createRepo', {
+    name,
+    description,
+    created_at: Math.floor(Date.now() / 1000),
+  });
+  return created;
 }
 
 export async function audit(env: Env, action: string, detail: string): Promise<void> {
@@ -60,19 +69,16 @@ export async function audit(env: Env, action: string, detail: string): Promise<v
   // describes. Kern is single-owner, but the log is what makes "which token
   // pushed what" answerable months later, so it still earns a table.
   try {
-    await env.DB
-      .prepare('INSERT INTO audit_log (at, action, detail) VALUES (?1, ?2, ?3)')
-      .bind(Math.floor(Date.now() / 1000), action, detail)
-      .run();
+    await registry(env, 'audit', { at: Math.floor(Date.now() / 1000), action, detail });
   } catch {
     // intentionally swallowed; see above
   }
 }
 
 /**
- * Mints a token and returns the plaintext exactly once. D1 stores only the
- * SHA-256 hash, so a database leak is not a token list; losing the plaintext
- * means minting another, by design.
+ * Mints a token and returns the plaintext exactly once. The registry stores
+ * only the SHA-256 hash, so a storage leak is not a token list; losing the
+ * plaintext means minting another, by design.
  */
 export async function mintToken(env: Env, label: string, scope: TokenScope, ttlSeconds: number | null): Promise<{ row: TokenRow; plaintext: string }> {
   const plaintext = `kern_${crypto.randomUUID().replaceAll('-', '')}${crypto.randomUUID().replaceAll('-', '')}`;
@@ -87,20 +93,14 @@ export async function mintToken(env: Env, label: string, scope: TokenScope, ttlS
     expires_at: ttlSeconds === null ? null : now + ttlSeconds,
     revoked_at: null,
   };
-  await env.DB
-    .prepare('INSERT INTO tokens (id, token_hash, name, scope, created_at, expires_at) VALUES (?1, ?2, ?3, ?4, ?5, ?6)')
-    .bind(row.id, row.token_hash, row.name, row.scope, row.created_at, row.expires_at)
-    .run();
+  await registry(env, 'insertToken', { row });
   return { row, plaintext };
 }
 
 /** Resolves a presented plaintext token to a live row, or null. Expiry and revocation are checked here so no caller can forget them. */
 export async function lookupToken(env: Env, plaintext: string): Promise<TokenRow | null> {
   if (!plaintext) return null;
-  const row = await env.DB
-    .prepare('SELECT id, token_hash, name, scope, created_at, expires_at, revoked_at FROM tokens WHERE token_hash = ?1')
-    .bind(await sha256Hex(plaintext))
-    .first<TokenRow>();
+  const row = await registry<TokenRow | null>(env, 'lookupTokenByHash', { hash: await sha256Hex(plaintext) });
   if (!row) return null;
   if (row.revoked_at !== null) return null;
   if (row.expires_at !== null && row.expires_at < Math.floor(Date.now() / 1000)) return null;
@@ -108,18 +108,12 @@ export async function lookupToken(env: Env, plaintext: string): Promise<TokenRow
 }
 
 export async function revokeToken(env: Env, id: string): Promise<boolean> {
-  const res = await env.DB
-    .prepare('UPDATE tokens SET revoked_at = ?1 WHERE id = ?2 AND revoked_at IS NULL')
-    .bind(Math.floor(Date.now() / 1000), id)
-    .run();
-  return (res.meta.changes ?? 0) > 0;
+  const { revoked } = await registry<{ revoked: boolean }>(env, 'revokeToken', { id, at: Math.floor(Date.now() / 1000) });
+  return revoked;
 }
 
 export async function listTokens(env: Env): Promise<TokenRow[]> {
-  const { results } = await env.DB
-    .prepare('SELECT id, token_hash, name, scope, created_at, expires_at, revoked_at FROM tokens ORDER BY created_at DESC')
-    .all<TokenRow>();
-  return results;
+  return registry<TokenRow[]>(env, 'listTokens');
 }
 
 /** Admin covers write covers read. One comparison point, deliberately boring. */

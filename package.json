@@ -7,9 +7,9 @@
   "scripts": {
     "typecheck": "tsc --noEmit",
     "deploy": "wrangler deploy",
-    "d1:schema": "wrangler d1 execute kern --file=schema.sql --remote",
     "build": "esbuild src/index.ts --bundle --format=esm --platform=neutral --target=es2022 --outfile=dist/index.js --legal-comments=none",
-    "test": "bash test/run.sh"
+    "test": "bash test/run.sh",
+    "build:sw": "bash scripts/build-sw.sh"
   },
   "dependencies": {
     "hono": "^4.13.14",
