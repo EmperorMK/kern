@@ -2027,7 +2027,7 @@ async function dashboard(c) {
   const repos = await listRepos(c.env);
   const isAdmin = c.get("token").scope === "admin";
   const rows = repos.map(
-    (r) => `<tr><td><code>${escapeHtml(r.name)}</code></td><td>${r.is_private ? "private" : "public"}</td><td class="muted">${new Date(r.created_at * 1e3).toISOString().slice(0, 10)}</td><td class="muted">${escapeHtml(r.description || "")}</td></tr>`
+    (r) => `<tr><td><a href="/${escapeHtml(r.name)}"><code>${escapeHtml(r.name)}</code></a></td><td>${r.is_private ? "private" : "public"}</td><td class="muted">${new Date(r.created_at * 1e3).toISOString().slice(0, 10)}</td><td class="muted">${escapeHtml(r.description || "")}</td></tr>`
   ).join("\n");
   const form = isAdmin ? `<form method="post" action="/ui/repos">
   <p><input name="name" placeholder="repo name" style="width: 14rem" required>
@@ -2223,6 +2223,31 @@ function docsText() {
   return new Response(docsMarkdown(), {
     headers: { "Content-Type": "text/markdown; charset=utf-8" }
   });
+}
+async function repoPage(c) {
+  const name = (c.req.param("repo") ?? "").replace(/\.git$/, "");
+  const token = await resolveToken(c);
+  const repo = await getRepo(c.env, name);
+  if (!repo || repo.is_private && !token) return notFoundPage();
+  const clone = `git clone https://kern.auxlo.xyz/${repo.name}.git`;
+  const vis = repo.is_private ? '<p class="muted">Reads need a Kern token.</p>' : '<p class="muted">Anyone can clone or fetch this repo; pushes still need a write token.</p>';
+  return new Response(
+    layout(
+      repo.name,
+      `<h1>${escapeHtml(repo.name)}</h1>
+<p class="muted">${repo.is_private ? "private" : "public"} repo, created ${new Date(repo.created_at * 1e3).toISOString().slice(0, 10)}</p>
+<p>${escapeHtml(repo.description)}</p>
+<p>Clone with <code>${escapeHtml(clone)}</code></p>
+${vis}`
+    ),
+    { headers: { "Content-Type": "text/html; charset=utf-8" } }
+  );
+}
+function notFoundPage() {
+  return new Response(
+    layout("Not found", '<h1>kern</h1>\n<p class="muted">404: no repo by that name, or it is private.</p>'),
+    { status: 404, headers: { "Content-Type": "text/html; charset=utf-8" } }
+  );
 }
 
 // src/engine/store.ts
@@ -6405,6 +6430,7 @@ app.get("/docs", (c) => {
   return wants ? docsText() : docsPage();
 });
 app.get("/llms.txt", () => docsText());
+app.get("/:repo{[^/]+}", repoPage);
 app.get("/", (c) => c.redirect("/ui", 302));
 var index_default = app;
 export {

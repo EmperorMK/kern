@@ -2,6 +2,7 @@ import type { Context } from 'hono';
 import type { AppEnv } from './env_app';
 import { createRepo, getRepo, listRepos, lookupToken, REPO_NAME_RE } from './db';
 import { engineFor } from './engine';
+import { resolveToken } from './auth';
 import { audit } from './db';
 
 /**
@@ -62,7 +63,7 @@ export async function dashboard(c: Context<AppEnv>): Promise<Response> {
   const rows = repos
     .map(
       (r) =>
-        `<tr><td><code>${escapeHtml(r.name)}</code></td><td>${r.is_private ? 'private' : 'public'}</td><td class="muted">${new Date(r.created_at * 1000).toISOString().slice(0, 10)}</td><td class="muted">${escapeHtml(r.description || '')}</td></tr>`
+        `<tr><td><a href="/${escapeHtml(r.name)}"><code>${escapeHtml(r.name)}</code></a></td><td>${r.is_private ? 'private' : 'public'}</td><td class="muted">${new Date(r.created_at * 1000).toISOString().slice(0, 10)}</td><td class="muted">${escapeHtml(r.description || '')}</td></tr>`
     )
     .join('\n');
   // Repo creation is an admin act; a write-scoped token has no business
@@ -268,4 +269,38 @@ export function docsText(): Response {
   return new Response(docsMarkdown(), {
     headers: { 'Content-Type': 'text/markdown; charset=utf-8' },
   });
+}
+
+/**
+ * A repo's own page: metadata and the clone command. Anonymous callers see it
+ * only for public repos; a private repo answers the same not-found page for
+ * them, so browsing the site never discloses which names exist.
+ */
+export async function repoPage(c: Context<AppEnv>): Promise<Response> {
+  const name = (c.req.param('repo') ?? '').replace(/\.git$/, '');
+  const token = await resolveToken(c);
+  const repo = await getRepo(c.env, name);
+  if (!repo || (repo.is_private && !token)) return notFoundPage();
+  const clone = `git clone https://kern.auxlo.xyz/${repo.name}.git`;
+  const vis = repo.is_private
+    ? '<p class="muted">Reads need a Kern token.</p>'
+    : '<p class="muted">Anyone can clone or fetch this repo; pushes still need a write token.</p>';
+  return new Response(
+    layout(
+      repo.name,
+      `<h1>${escapeHtml(repo.name)}</h1>
+<p class="muted">${repo.is_private ? 'private' : 'public'} repo, created ${new Date(repo.created_at * 1000).toISOString().slice(0, 10)}</p>
+<p>${escapeHtml(repo.description)}</p>
+<p>Clone with <code>${escapeHtml(clone)}</code></p>
+${vis}`
+    ),
+    { headers: { 'Content-Type': 'text/html; charset=utf-8' } }
+  );
+}
+
+function notFoundPage(): Response {
+  return new Response(
+    layout('Not found', '<h1>kern</h1>\n<p class="muted">404: no repo by that name, or it is private.</p>'),
+    { status: 404, headers: { 'Content-Type': 'text/html; charset=utf-8' } }
+  );
 }

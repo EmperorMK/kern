@@ -4,7 +4,7 @@ import { requireScope, requireGitRead, resolveToken, unauthorized } from './auth
 import { handleInfoRefs, handlePack } from './git';
 import { getRepo, createRepo, setRepoVisibility, mintToken, revokeToken, listTokens, audit, REPO_NAME_RE } from './db';
 import { engineFor } from './engine';
-import { loginPage, dashboard, createRepoForm, login, docsPage, docsText } from './ui';
+import { loginPage, dashboard, createRepoForm, login, docsPage, docsText, repoPage } from './ui';
 
 const app = new Hono<AppEnv>();
 
@@ -106,6 +106,10 @@ app.get('/docs', (c) => {
   return wants ? docsText() : docsPage();
 });
 app.get('/llms.txt', () => docsText());
+
+// A repo's own page, registered after the static routes above so /ui, /docs
+// and /kern/* are never shadowed by the parameter.
+app.get('/:repo{[^/]+}', repoPage);
 
 app.get('/', (c) => c.redirect('/ui', 302));
 
