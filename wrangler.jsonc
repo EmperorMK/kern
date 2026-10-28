@@ -5,7 +5,7 @@
   // the registry: repos, token hashes, audit log. ADMIN_TOKEN is a secret
   // set at deploy time.
   "name": "kern",
-  "main": "dist/index.js",
+  "main": "dist/index.mjs",
   "compatibility_date": "2026-10-01",
   "durable_objects": {
     "bindings": [
@@ -13,6 +13,7 @@
       { "name": "REGISTRY", "class_name": "KernRegistry" }
     ]
   },
+  "routes": [{ "pattern": "kern.auxlo.xyz", "custom_domain": true }],
   "migrations": [
     { "tag": "v1", "new_sqlite_classes": ["KernRepo", "KernRegistry"] }
   ]
