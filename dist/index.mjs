@@ -2055,6 +2055,147 @@ async function login(c) {
   c.header("Set-Cookie", `kern_session=${encodeURIComponent(token)}; HttpOnly; Secure; SameSite=Strict; Path=/`);
   return c.redirect("/ui", 303);
 }
+function docsMarkdown() {
+  return `# Kern
+
+Kern is a single-owner git forge running on Cloudflare Workers. Every
+repository is private from birth; publishing is an explicit act, and nothing
+here is pushed to any external git host.
+
+Base URL: https://kern.auxlo.xyz
+
+## Quickstart
+
+\`\`\`
+# is the forge up?
+curl https://kern.auxlo.xyz/kern/health
+
+# create a repo (admin credential required)
+curl -u admin:$ADMIN_TOKEN -H "Content-Type: application/json" \\
+  -d '{"name":"myrepo"}' https://kern.auxlo.xyz/kern/repos
+
+# mint a token for git and API use; the plaintext is returned exactly once
+curl -u admin:$ADMIN_TOKEN -H "Content-Type: application/json" \\
+  -d '{"name":"me","scope":"write"}' https://kern.auxlo.xyz/kern/tokens
+
+# use it
+git clone https://me:<token>@kern.auxlo.xyz/myrepo.git
+\`\`\`
+
+## Authentication
+
+Every credential resolves through one path in src/auth.ts. Three shapes are
+accepted: a Bearer token on API routes, HTTP Basic where the token is the
+password and the username is ignored (this is what git sends, and what the
+admin credential requires), and the UI session cookie set by /ui/login.
+
+The admin credential is the deployment-time ADMIN_TOKEN secret. It matches
+only as a Basic password; a Bearer header carrying it does not authenticate.
+Scopes nest strictly: admin includes write, write includes read.
+
+## Machine API
+
+- GET /kern/health, no auth. Liveness, and which storage engine is live.
+- POST /kern/repos, admin. Body {name, description}; 409 when the name is
+  taken. Storage is created before the registry row, so the registry never
+  claims a repo with nothing behind it.
+- POST /kern/tokens, admin. Body {name, scope: read|write|admin, ttl seconds
+  optional}. The plaintext appears exactly once in this response; there is no
+  "show it again" endpoint by design.
+- GET /kern/tokens, admin. Live tokens, hashes and metadata only.
+- DELETE /kern/tokens/:id, admin. Revoke.
+
+## Git transport
+
+Standard git Smart HTTP over HTTPS:
+
+\`\`\`
+git clone https://<user>:<token>@kern.auxlo.xyz/<repo>.git
+\`\`\`
+
+Routes: GET /<repo>.git/info/refs, POST /<repo>.git/git-upload-pack, and
+POST /<repo>.git/git-receive-pack. Protocol v0 only: no side-band, no
+multi_ack, no shallow, no ofs-delta. Fetches are full-closure, and a push is
+buffered up to 64 MiB. An empty repository advertises no symref, so push your
+first branch before cloning it elsewhere.
+
+## Web UI
+
+/ui signs in with any live token. Admin tokens also see the repo creation
+form.
+
+## Storage model
+
+One Durable Object (KernRepo) per repository holds that repo's object database
+and refs in DO SQLite. A second Durable Object (KernRegistry) holds the
+registry: repos, token hashes, and the audit log. The engine seam in
+src/engine/index.ts is the swap point for storage.
+
+## For agents
+
+This page is served as markdown at /llms.txt, and at /docs when the request
+prefers text/markdown or asks for ?format=md. Admin actions (repo create,
+token mint, token revoke) are recorded in the registry's audit log.
+`;
+}
+function mdToHtml(md) {
+  const out = [];
+  let list = false;
+  const flushList = () => {
+    if (list) {
+      out.push("</ul>");
+      list = false;
+    }
+  };
+  let inCode = false;
+  const inline = (s) => escapeHtml(s).replace(/`([^`]+)`/g, "<code>$1</code>");
+  for (const raw2 of md.split("\n")) {
+    if (raw2.startsWith("```")) {
+      flushList();
+      out.push(inCode ? "</pre>" : "<pre>");
+      inCode = !inCode;
+      continue;
+    }
+    if (inCode) {
+      out.push(escapeHtml(raw2));
+      continue;
+    }
+    if (raw2.startsWith("## ")) {
+      flushList();
+      out.push(`<h2>${inline(raw2.slice(3))}</h2>`);
+      continue;
+    }
+    if (raw2.startsWith("# ")) {
+      flushList();
+      out.push(`<h1>${inline(raw2.slice(2))}</h1>`);
+      continue;
+    }
+    if (raw2.startsWith("- ")) {
+      if (!list) {
+        out.push("<ul>");
+        list = true;
+      }
+      out.push(`<li>${inline(raw2.slice(2))}</li>`);
+      continue;
+    }
+    flushList();
+    if (raw2.trim()) out.push(`<p>${inline(raw2)}</p>`);
+  }
+  flushList();
+  if (inCode) out.push("</pre>");
+  return out.join("\n");
+}
+function docsPage() {
+  return new Response(
+    layout("Docs", mdToHtml(docsMarkdown())),
+    { headers: { "Content-Type": "text/html; charset=utf-8" } }
+  );
+}
+function docsText() {
+  return new Response(docsMarkdown(), {
+    headers: { "Content-Type": "text/markdown; charset=utf-8" }
+  });
+}
 
 // src/engine/store.ts
 var OBJ_TYPE_NUM = { commit: 1, tree: 2, blob: 3, tag: 4 };
@@ -6216,6 +6357,11 @@ app.get("/ui", async (c) => {
 });
 app.post("/ui/login", login);
 app.post("/ui/repos", requireScope("write"), createRepoForm);
+app.get("/docs", (c) => {
+  const wants = c.req.query("format") === "md" || (c.req.header("Accept") ?? "").includes("text/markdown");
+  return wants ? docsText() : docsPage();
+});
+app.get("/llms.txt", () => docsText());
 app.get("/", (c) => c.redirect("/ui", 302));
 var index_default = app;
 export {

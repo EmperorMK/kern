@@ -4,7 +4,7 @@ import { requireScope, resolveToken, unauthorized } from './auth';
 import { handleInfoRefs, handlePack } from './git';
 import { getRepo, createRepo, mintToken, revokeToken, listTokens, audit, REPO_NAME_RE } from './db';
 import { engineFor } from './engine';
-import { loginPage, dashboard, createRepoForm, login } from './ui';
+import { loginPage, dashboard, createRepoForm, login, docsPage, docsText } from './ui';
 
 const app = new Hono<AppEnv>();
 
@@ -82,6 +82,15 @@ app.get('/ui', async (c) => {
 });
 app.post('/ui/login', login);
 app.post('/ui/repos', requireScope('write'), createRepoForm);
+
+// Documentation for both audiences from one source: agents ask for
+// markdown (explicitly, or via Accept), people get the rendered page.
+app.get('/docs', (c) => {
+  const wants = c.req.query('format') === 'md' ||
+    (c.req.header('Accept') ?? '').includes('text/markdown');
+  return wants ? docsText() : docsPage();
+});
+app.get('/llms.txt', () => docsText());
 
 app.get('/', (c) => c.redirect('/ui', 302));
 

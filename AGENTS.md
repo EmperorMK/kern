@@ -30,10 +30,22 @@ or any external git host.
 
 ## Deploy
 
-Deploy happens in the owner's Cloudflare account via the API: upload the
-service-worker bundle (scripts/build-sw.sh, dist/index.sw.js), set the
-ADMIN_TOKEN secret, attach the custom domain. The SW bundle is the deployable
-artifact: the upload path available here sends JS parts with a Content-Type
-the Cloudflare API parses as CommonJS, which rejects the ES-module bundle, and
-the SW format needs no module content type. `npm run typecheck` gates every
-change; `npm run test` runs the engine end-to-end against real git.
+Deploy runs wrangler from the machine holding the forge's Cloudflare identity,
+authenticating with the OAuth device flow (`wrangler login --device`); the
+owner approves the device code in a browser and the token is cached in the
+wrangler config. `npm run build` emits dist/index.mjs (ES modules; wrangler
+stamps the module part correctly, which the raw Cloudflare API path could not:
+every available non-wrangler upload route sends application/javascript, which
+Cloudflare parses as CommonJS, so module bundles must go through wrangler or
+curl). `npm run deploy` uploads dist/index.mjs, applies the Durable Object
+migrations from wrangler.jsonc and attaches kern.auxlo.xyz. The admin token is
+a secret, not a var: `wrangler secret put ADMIN_TOKEN`. Nothing is ever pushed
+to a remote; the repository has none. `npm run typecheck` gates every change;
+`npm run test` runs the engine end-to-end against real git.
+
+## Docs
+
+`docsMarkdown()` in src/ui.ts is the single source for the documentation:
+GET /docs renders it as HTML for people, GET /llms.txt and
+GET /docs?format=md serve the same text as markdown for agents. Edit the
+markdown string, never the rendered output.
