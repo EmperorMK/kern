@@ -1,4 +1,5 @@
 {
+  "rules": [{ "type": "Text", "globs": ["**/*.html"] }],
   // Kern: single-owner git forge on Cloudflare Workers.
   // Storage: one Durable Object (KernRepo) per repository; DO SQLite holds
   // that repo's object database and refs. A second DO (KernRegistry) holds

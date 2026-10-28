@@ -4,6 +4,7 @@ import { requireScope, requireGitRead, resolveToken, unauthorized } from './auth
 import { handleInfoRefs, handlePack } from './git';
 import { getRepo, createRepo, setRepoVisibility, mintToken, revokeToken, listTokens, audit, REPO_NAME_RE } from './db';
 import { engineFor } from './engine';
+import { LANDING } from './landing';
 import { loginPage, dashboard, createRepoForm, login, docsPage, docsText, repoPage } from './ui';
 
 const app = new Hono<AppEnv>();
@@ -111,7 +112,10 @@ app.get('/llms.txt', () => docsText());
 // and /kern/* are never shadowed by the parameter.
 app.get('/:repo{[^/]+}', repoPage);
 
-app.get('/', (c) => c.redirect('/ui', 302));
+// The landing page is the front door; the dashboard stays at /ui.
+app.get('/', (c) =>
+  new Response(LANDING, { headers: { 'Content-Type': 'text/html; charset=utf-8' } })
+);
 
 export default app;
 
