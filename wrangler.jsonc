@@ -8,7 +8,7 @@
   "main": "dist/index.js",
   "compatibility_date": "2026-10-01",
   "d1_databases": [
-    { "binding": "DB", "database_name": "kern", "database_id": "PENDING_D1_CREATE" }
+    { "binding": "DB", "database_name": "kern", "database_id": "c6c8115c-172d-4c4a-bb37-fb24cd4f5bad" }
   ],
   "durable_objects": {
     "bindings": [{ "name": "REPOS", "class_name": "KernRepo" }]
