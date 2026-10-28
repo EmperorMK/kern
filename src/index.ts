@@ -11,8 +11,8 @@ const app = new Hono<AppEnv>();
 /**
  * Routing only. Logic lives in the module that owns the concern: git wire
  * handling in git.ts, credentials in auth.ts, bookkeeping in db.ts, pages in
- * ui.ts. A reader should be able to answer "where does X happen" from this
- * file in one look.
+ * ui.ts, the git protocol and object storage in src/engine/. A reader should
+ * be able to answer "where does X happen" from this file in one look.
  */
 
 // ---- machine API (Bearer token) --------------------------------------------
@@ -22,7 +22,7 @@ app.get('/kern/health', (c) =>
     ok: true,
     // Naming the engine state here is deliberate: the first deploy should
     // answer "is storage reachable" from curl, not from reading logs.
-    engine: c.env.ARTIFACTS ? 'artifacts' : 'unconfigured',
+    engine: c.env.REPOS ? 'durable-objects' : 'unconfigured',
   })
 );
 
@@ -36,10 +36,10 @@ app.post('/kern/repos', requireScope('admin'), async (c) => {
     return c.json({ error: `repo "${name}" already exists` }, 409);
   }
   try {
-    const engineRepo = await engineFor(c.env).create(name);
-    // D1 row only after the engine accepted the create, so the registry
-    // never claims a repo the engine does not hold.
-    await createRepo(c.env, name, body.description?.slice(0, 200) ?? '', engineRepo.remote);
+    // Engine first, registry second: the D1 row is only written once the
+    // DO exists, so the registry never claims a repo with no storage.
+    await engineFor(c.env).create(name);
+    await createRepo(c.env, name, body.description?.slice(0, 200) ?? '');
     await audit(c.env, 'repo:create', `${name} by ${c.get('token').name}`);
     return c.json({ name, clone_url: `/${name}.git` }, 201);
   } catch (err) {
@@ -61,7 +61,7 @@ app.get('/kern/tokens', requireScope('admin'), (c) => c.json(listTokens(c.env)))
 
 app.delete('/kern/tokens/:id', requireScope('admin'), async (c) => {
   const ok = await revokeToken(c.env, (c.req.param('id') ?? ''));
-  return ok ? c.json({ revoked: (c.req.param('id') ?? '') }) : c.json({ error: 'no such live token' }, 404);
+  return ok ? c.json({ revoked: c.req.param('id') }) : c.json({ error: 'no such live token' }, 404);
 });
 
 // ---- git Smart HTTP ---------------------------------------------------------
@@ -86,3 +86,7 @@ app.post('/ui/repos', requireScope('write'), createRepoForm);
 app.get('/', (c) => c.redirect('/ui', 302));
 
 export default app;
+
+// The Durable Object class must be exported from the entry module for the
+// runtime to wire it to the REPOS binding.
+export { KernRepo } from './engine/do';

@@ -1,7 +1,7 @@
 /**
- * D1 access: the forge's bookkeeping only. Which repos exist, which tokens are
- * valid, what happened. Git content lives in the engine (src/engine/); the
- * split is what keeps the engine swappable without touching this file.
+ * D1 access: the forge's bookkeeping only. Which repos exist, which tokens
+ * are valid, what happened. Git content lives in the Durable Objects
+ * (src/engine/); the split keeps storage swappable without touching this.
  */
 import type { Env } from './env';
 
@@ -9,7 +9,6 @@ export interface RepoRow {
   name: string;
   description: string;
   is_private: number;
-  artifacts_remote: string | null;
   created_at: number;
 }
 
@@ -34,24 +33,24 @@ export async function sha256Hex(input: string): Promise<string> {
 
 export async function getRepo(env: Env, name: string): Promise<RepoRow | null> {
   return env.DB
-    .prepare('SELECT name, description, is_private, artifacts_remote, created_at FROM repos WHERE name = ?1')
+    .prepare('SELECT name, description, is_private, created_at FROM repos WHERE name = ?1')
     .bind(name)
     .first<RepoRow>();
 }
 
 export async function listRepos(env: Env): Promise<RepoRow[]> {
   const { results } = await env.DB
-    .prepare('SELECT name, description, is_private, artifacts_remote, created_at FROM repos ORDER BY created_at DESC')
+    .prepare('SELECT name, description, is_private, created_at FROM repos ORDER BY created_at DESC')
     .all<RepoRow>();
   return results;
 }
 
-export async function createRepo(env: Env, name: string, description: string, remote: string): Promise<boolean> {
+export async function createRepo(env: Env, name: string, description: string): Promise<boolean> {
   // INSERT OR IGNORE: the name is the primary key, so a race between two
   // create calls resolves to one row, and the caller reports the loser.
   const res = await env.DB
-    .prepare('INSERT OR IGNORE INTO repos (name, description, is_private, artifacts_remote, created_at) VALUES (?1, ?2, 1, ?3, ?4)')
-    .bind(name, description, remote, Math.floor(Date.now() / 1000))
+    .prepare('INSERT OR IGNORE INTO repos (name, description, is_private, created_at) VALUES (?1, ?2, 1, ?3)')
+    .bind(name, description, Math.floor(Date.now() / 1000))
     .run();
   return (res.meta.changes ?? 0) > 0;
 }
@@ -76,8 +75,6 @@ export async function audit(env: Env, action: string, detail: string): Promise<v
  * means minting another, by design.
  */
 export async function mintToken(env: Env, label: string, scope: TokenScope, ttlSeconds: number | null): Promise<{ row: TokenRow; plaintext: string }> {
-  // 64 hex chars of randomness via two UUIDv4s stays inside the standard
-  // library and is far beyond any realistic guessing budget here.
   const plaintext = `kern_${crypto.randomUUID().replaceAll('-', '')}${crypto.randomUUID().replaceAll('-', '')}`;
   const hash = await sha256Hex(plaintext);
   const now = Math.floor(Date.now() / 1000);

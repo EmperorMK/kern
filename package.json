@@ -7,13 +7,17 @@
   "scripts": {
     "typecheck": "tsc --noEmit",
     "deploy": "wrangler deploy",
-    "d1:schema": "wrangler d1 execute kern --file=schema.sql --remote"
+    "d1:schema": "wrangler d1 execute kern --file=schema.sql --remote",
+    "build": "esbuild src/index.ts --bundle --format=esm --platform=neutral --target=es2022 --outfile=dist/index.js --legal-comments=none",
+    "test": "bash test/run.sh"
   },
   "dependencies": {
-    "hono": "^4.13.14"
+    "hono": "^4.13.14",
+    "pako": "^2.1.0"
   },
   "devDependencies": {
     "@cloudflare/workers-types": "^5.20261028.1",
-    "typescript": "^7.0.2"
+    "typescript": "^7.0.2",
+    "@types/pako": "^2.0.3"
   }
 }

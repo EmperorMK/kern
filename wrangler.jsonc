@@ -1,22 +1,19 @@
-// Kern's deploy configuration. Deploy lives in Trey's Cloudflare account;
-// nothing about Kern is published to GitHub, so this file is the hosting truth.
 {
+  // Kern: single-owner git forge on Cloudflare Workers.
+  // Storage: one Durable Object (KernRepo) per repository; DO SQLite holds
+  // that repo's object database and refs. DB (D1) holds the registry, the
+  // token table (hashes only) and the audit log. ADMIN_TOKEN is a secret
+  // set with `wrangler secret put ADMIN_TOKEN`.
   "name": "kern",
-  "main": "src/index.ts",
+  "main": "dist/index.js",
   "compatibility_date": "2026-10-01",
-
-  // Forge bookkeeping database. Create once with:
-  //   wrangler d1 create kern
-  // then paste the returned database_id below and run:
-  //   npm run d1:schema
   "d1_databases": [
     { "binding": "DB", "database_name": "kern", "database_id": "PENDING_D1_CREATE" }
+  ],
+  "durable_objects": {
+    "bindings": [{ "name": "REPOS", "class_name": "KernRepo" }]
+  },
+  "migrations": [
+    { "tag": "v1", "new_sqlite_classes": ["KernRepo"] }
   ]
-
-  // Cloudflare Artifacts binding. The exact wrangler key ships with the
-  // Artifacts beta docs (developers.cloudflare.com/artifacts); declare it
-  // here once beta access is enabled on the account, then redeploy. The
-  // worker treats a missing binding as an explicit, readable error rather
-  // than a crash, so uncommenting this is the only code-visible change.
-  // ,"artifacts": [{ "binding": "ARTIFACTS" }]
 }
