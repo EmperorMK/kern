@@ -1,6 +1,6 @@
 import type { Context } from 'hono';
 import type { AppEnv } from './env_app';
-import { lookupToken, scopeCovers } from './db';
+import { lookupToken, scopeCovers, getRepo } from './db';
 import type { TokenRow, TokenScope } from './db';
 
 /**
@@ -62,6 +62,35 @@ export async function resolveToken(c: Context<AppEnv>): Promise<TokenRow | null>
 export function unauthorized(message: string): Response {
   return new Response(message + '\n', { status: 401, headers: { 'WWW-Authenticate': 'Basic realm="Kern"' } });
 }
+
+/**
+ * Anonymous read-through for public repos, applied to the git wire paths that
+ * never mutate (info/refs, upload-pack). A live credential passes as usual;
+ * without one, a repo the registry marks public is still readable, which is
+ * what "public" has to mean here. A missing or private repo answers 401 with
+ * the Basic challenge either way, so existence stays undisclosed to
+ * unauthenticated callers. Push routes never use this middleware.
+ */
+export function requireGitRead() {
+  return async (c: Context<AppEnv>, next: () => Promise<void>) => {
+    const token = await resolveToken(c);
+    if (token && scopeCovers(token.scope, 'read')) {
+      c.set('token', token);
+      return next();
+    }
+    // git.ts strips the .git suffix the same way; kept local to avoid a
+    // circular import.
+    const repo = await getRepo(c.env, (c.req.param('repo') ?? '').replace(/\.git$/, ''));
+    if (repo && !repo.is_private) {
+      c.set('token', ANONYMOUS_READ);
+      return next();
+    }
+    return unauthorized('authentication required');
+  };
+}
+
+/** Stands in for a credential on an anonymous read of a public repo, so handlers see a well-formed principal and the audit log names it honestly. */
+const ANONYMOUS_READ: TokenRow = { id: 'anonymous', token_hash: '', name: 'anonymous', scope: 'read', created_at: 0, expires_at: null, revoked_at: null };
 
 export function requireScope(need: TokenScope) {
   return async (c: Context<AppEnv>, next: () => Promise<void>) => {

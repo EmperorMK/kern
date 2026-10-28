@@ -83,6 +83,12 @@ export class KernRegistry {
         this.state.storage.sql.exec('INSERT INTO repos (name, description, is_private, created_at) VALUES (?, ?, 1, ?)', args.name, args.description, args.created_at);
         return { created: true };
       }
+      case 'setRepoVisibility': {
+        // Serialized by the DO, so the read-back in the same op always
+        // reflects this write.
+        this.state.storage.sql.exec('UPDATE repos SET is_private = ? WHERE name = ?', args.is_private ? 1 : 0, args.name);
+        return this.one('SELECT name, description, is_private, created_at FROM repos WHERE name = ?', [args.name]);
+      }
       case 'audit':
         this.state.storage.sql.exec('INSERT INTO audit_log (at, action, detail) VALUES (?, ?, ?)', args.at, args.action, args.detail);
         return {};

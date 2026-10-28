@@ -1,8 +1,8 @@
 import { Hono } from 'hono';
 import type { AppEnv } from './env_app';
-import { requireScope, resolveToken, unauthorized } from './auth';
+import { requireScope, requireGitRead, resolveToken, unauthorized } from './auth';
 import { handleInfoRefs, handlePack } from './git';
-import { getRepo, createRepo, mintToken, revokeToken, listTokens, audit, REPO_NAME_RE } from './db';
+import { getRepo, createRepo, setRepoVisibility, mintToken, revokeToken, listTokens, audit, REPO_NAME_RE } from './db';
 import { engineFor } from './engine';
 import { loginPage, dashboard, createRepoForm, login, docsPage, docsText } from './ui';
 
@@ -47,6 +47,20 @@ app.post('/kern/repos', requireScope('admin'), async (c) => {
   }
 });
 
+// The one mutable repo property. Flips are admin-only and audited: making a
+// repo public changes what anonymous strangers can read.
+app.patch('/kern/repos/:name', requireScope('admin'), async (c) => {
+  const body: { is_private?: boolean } = await c.req.json<{ is_private?: boolean }>().catch(() => ({}));
+  if (typeof body.is_private !== 'boolean') {
+    return c.json({ error: 'body must be {"is_private": <boolean>}' }, 400);
+  }
+  const name = c.req.param('name') ?? '';
+  const row = await setRepoVisibility(c.env, name, body.is_private);
+  if (!row) return c.json({ error: 'no such repo' }, 404);
+  await audit(c.env, 'repo:visibility', `${name} -> ${body.is_private ? 'private' : 'public'} by ${c.get('token').name}`);
+  return c.json(row);
+});
+
 app.post('/kern/tokens', requireScope('admin'), async (c) => {
   const body: { name?: string; scope?: string; ttl?: number } = await c.req.json<{ name?: string; scope?: string; ttl?: number }>().catch(() => ({}));
   const scope = body.scope === 'read' || body.scope === 'admin' ? body.scope : 'write';
@@ -65,12 +79,13 @@ app.delete('/kern/tokens/:id', requireScope('admin'), async (c) => {
 });
 
 // ---- git Smart HTTP ---------------------------------------------------------
-// Middleware establishes the credential; the handlers re-check scope per
-// service and keep the 401-vs-404 split for anonymous callers.
+// The read paths go through requireGitRead so public repos answer anonymous
+// clones; receive-pack always demands a write token. Handlers re-check scope
+// per service and keep the 401-vs-404 split for anonymous callers.
 
-app.get('/:repo{[^/]+}/info/refs', requireScope('read'), handleInfoRefs);
-app.post('/:repo{[^/]+}/git-upload-pack', requireScope('read'), handlePack);
-app.post('/:repo{[^/]+}/git-receive-pack', requireScope('read'), handlePack);
+app.get('/:repo{[^/]+}/info/refs', requireGitRead(), handleInfoRefs);
+app.post('/:repo{[^/]+}/git-upload-pack', requireGitRead(), handlePack);
+app.post('/:repo{[^/]+}/git-receive-pack', requireScope('write'), handlePack);
 
 // ---- web UI -----------------------------------------------------------------
 

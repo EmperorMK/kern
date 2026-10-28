@@ -64,6 +64,10 @@ export async function createRepo(env: Env, name: string, description: string): P
   return created;
 }
 
+export async function setRepoVisibility(env: Env, name: string, isPrivate: boolean): Promise<RepoRow | null> {
+  return registry<RepoRow | null>(env, 'setRepoVisibility', { name, is_private: isPrivate ? 1 : 0 });
+}
+
 export async function audit(env: Env, action: string, detail: string): Promise<void> {
   // Audit is best-effort: a failed log write must never fail the request it
   // describes. Kern is single-owner, but the log is what makes "which token

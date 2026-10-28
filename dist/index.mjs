@@ -1806,6 +1806,9 @@ async function createRepo(env, name, description) {
   });
   return created;
 }
+async function setRepoVisibility(env, name, isPrivate) {
+  return registry(env, "setRepoVisibility", { name, is_private: isPrivate ? 1 : 0 });
+}
 async function audit(env, action, detail) {
   try {
     await registry(env, "audit", { at: Math.floor(Date.now() / 1e3), action, detail });
@@ -1889,6 +1892,22 @@ async function resolveToken(c) {
 function unauthorized(message) {
   return new Response(message + "\n", { status: 401, headers: { "WWW-Authenticate": 'Basic realm="Kern"' } });
 }
+function requireGitRead() {
+  return async (c, next) => {
+    const token = await resolveToken(c);
+    if (token && scopeCovers(token.scope, "read")) {
+      c.set("token", token);
+      return next();
+    }
+    const repo = await getRepo(c.env, (c.req.param("repo") ?? "").replace(/\.git$/, ""));
+    if (repo && !repo.is_private) {
+      c.set("token", ANONYMOUS_READ);
+      return next();
+    }
+    return unauthorized("authentication required");
+  };
+}
+var ANONYMOUS_READ = { id: "anonymous", token_hash: "", name: "anonymous", scope: "read", created_at: 0, expires_at: null, revoked_at: null };
 function requireScope(need) {
   return async (c, next) => {
     const token = await resolveToken(c);
@@ -2104,6 +2123,8 @@ Scopes nest strictly: admin includes write, write includes read.
   "show it again" endpoint by design.
 - GET /kern/tokens, admin. Live tokens, hashes and metadata only.
 - DELETE /kern/tokens/:id, admin. Revoke.
+- PATCH /kern/repos/:name, admin. Body {is_private: boolean}. The only
+  mutable repo property; see Visibility below.
 
 ## Git transport
 
@@ -2118,6 +2139,13 @@ POST /<repo>.git/git-receive-pack. Protocol v0 only: no side-band, no
 multi_ack, no shallow, no ofs-delta. Fetches are full-closure, and a push is
 buffered up to 64 MiB. An empty repository advertises no symref, so push your
 first branch before cloning it elsewhere.
+
+## Visibility
+
+A repo is private from birth. PATCH /kern/repos/:name with
+{"is_private":false} makes it public: anyone can then clone and fetch it with
+no credential at all. Pushing stays a write-token act regardless of
+visibility, and flips back to private are admin-only and audited.
 
 ## Web UI
 
@@ -6274,6 +6302,10 @@ var KernRegistry = class {
         this.state.storage.sql.exec("INSERT INTO repos (name, description, is_private, created_at) VALUES (?, ?, 1, ?)", args.name, args.description, args.created_at);
         return { created: true };
       }
+      case "setRepoVisibility": {
+        this.state.storage.sql.exec("UPDATE repos SET is_private = ? WHERE name = ?", args.is_private ? 1 : 0, args.name);
+        return this.one("SELECT name, description, is_private, created_at FROM repos WHERE name = ?", [args.name]);
+      }
       case "audit":
         this.state.storage.sql.exec("INSERT INTO audit_log (at, action, detail) VALUES (?, ?, ?)", args.at, args.action, args.detail);
         return {};
@@ -6334,6 +6366,17 @@ app.post("/kern/repos", requireScope("admin"), async (c) => {
     return c.json({ error: err2.message }, 502);
   }
 });
+app.patch("/kern/repos/:name", requireScope("admin"), async (c) => {
+  const body = await c.req.json().catch(() => ({}));
+  if (typeof body.is_private !== "boolean") {
+    return c.json({ error: 'body must be {"is_private": <boolean>}' }, 400);
+  }
+  const name = c.req.param("name") ?? "";
+  const row = await setRepoVisibility(c.env, name, body.is_private);
+  if (!row) return c.json({ error: "no such repo" }, 404);
+  await audit(c.env, "repo:visibility", `${name} -> ${body.is_private ? "private" : "public"} by ${c.get("token").name}`);
+  return c.json(row);
+});
 app.post("/kern/tokens", requireScope("admin"), async (c) => {
   const body = await c.req.json().catch(() => ({}));
   const scope = body.scope === "read" || body.scope === "admin" ? body.scope : "write";
@@ -6346,9 +6389,9 @@ app.delete("/kern/tokens/:id", requireScope("admin"), async (c) => {
   const ok = await revokeToken(c.env, c.req.param("id") ?? "");
   return ok ? c.json({ revoked: c.req.param("id") }) : c.json({ error: "no such live token" }, 404);
 });
-app.get("/:repo{[^/]+}/info/refs", requireScope("read"), handleInfoRefs);
-app.post("/:repo{[^/]+}/git-upload-pack", requireScope("read"), handlePack);
-app.post("/:repo{[^/]+}/git-receive-pack", requireScope("read"), handlePack);
+app.get("/:repo{[^/]+}/info/refs", requireGitRead(), handleInfoRefs);
+app.post("/:repo{[^/]+}/git-upload-pack", requireGitRead(), handlePack);
+app.post("/:repo{[^/]+}/git-receive-pack", requireScope("write"), handlePack);
 app.get("/ui", async (c) => {
   const token = await resolveToken(c);
   if (!token) return loginPage();

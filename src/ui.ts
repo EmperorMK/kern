@@ -180,6 +180,8 @@ Scopes nest strictly: admin includes write, write includes read.
   "show it again" endpoint by design.
 - GET /kern/tokens, admin. Live tokens, hashes and metadata only.
 - DELETE /kern/tokens/:id, admin. Revoke.
+- PATCH /kern/repos/:name, admin. Body {is_private: boolean}. The only
+  mutable repo property; see Visibility below.
 
 ## Git transport
 
@@ -194,6 +196,13 @@ POST /<repo>.git/git-receive-pack. Protocol v0 only: no side-band, no
 multi_ack, no shallow, no ofs-delta. Fetches are full-closure, and a push is
 buffered up to 64 MiB. An empty repository advertises no symref, so push your
 first branch before cloning it elsewhere.
+
+## Visibility
+
+A repo is private from birth. PATCH /kern/repos/:name with
+{"is_private":false} makes it public: anyone can then clone and fetch it with
+no credential at all. Pushing stays a write-token act regardless of
+visibility, and flips back to private are admin-only and audited.
 
 ## Web UI
 
