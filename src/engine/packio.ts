@@ -10,30 +10,37 @@ import { OBJ_NUM_TYPE, OBJ_TYPE_NUM, type ObjType, type StoredObject, sha1Hex } 
 
 const OBJ_COMMIT = 1, OBJ_TREE = 2, OBJ_BLOB = 3, OBJ_TAG = 4, OBJ_OFS_DELTA = 6, OBJ_REF_DELTA = 7;
 
+interface PakoInflate extends Inflate {
+  ended?: boolean;
+  strm?: { avail_in: number };
+}
+
+const INFLATE_CHUNK = 16384;
+
 /**
  * Inflates one zlib stream starting at `start` and reports where it ended.
- * Byte-feeding pako until the stream completes is the trick that makes
- * sequential object reads possible: a zlib stream carries its own end
- * marker, and pako's Inflate exposes .result exactly when it is reached.
- * The cost is one pako call per input byte; fine for pack sizes Kern
- * handles, and correctness beats speed here.
+ * Reading in slices and subtracting `strm.avail_in` on stream end avoids
+ * feeding one byte at a time while still locating the exact boundary.
  */
 function inflateOne(buf: Uint8Array, start: number): { data: Uint8Array; next: number } {
-  const inf = new Inflate();
-  for (let i = start; i < buf.length; i++) {
-    inf.push(buf.subarray(i, i + 1));
-    // pako's .result is an (empty) array from construction, so completion is
-    // signalled by .ended. A natural zlib end lands here with .err 0 or 1
-    // (Z_OK / Z_STREAM_END, observed both ways); anything negative is a
-    // decode failure. The header size check downstream catches a premature
-    // end regardless.
+  const inf = new Inflate() as PakoInflate;
+  for (let pos = start; pos < buf.length; ) {
+    const end = Math.min(buf.length, pos + INFLATE_CHUNK);
+    const slice = buf.subarray(pos, end);
+    inf.push(slice);
+    // pako signals stream completion via .ended; .err 0 or 1 (Z_OK / Z_STREAM_END)
+    // are valid ends, negative values are decode failures.
     if (inf.ended) {
-      if (inf.err >= 0) return { data: new Uint8Array(inf.result), next: i + 1 };
-      throw new Error(`zlib stream failed at byte ${i}, pako err ${inf.err}`);
+      if (inf.err >= 0) {
+        const consumed = slice.length - (inf.strm?.avail_in ?? 0);
+        return { data: new Uint8Array(inf.result as Uint8Array), next: pos + consumed };
+      }
+      throw new Error(`zlib stream failed at byte ${pos}, pako err ${inf.err}`);
     }
+    pos = end;
   }
   inf.push(new Uint8Array(0), 4 /* Z_FINISH: flush what remains, no more input is coming */);
-  if (inf.ended && inf.err === 1) return { data: new Uint8Array(inf.result), next: buf.length };
+  if (inf.ended && inf.err === 1) return { data: new Uint8Array(inf.result as Uint8Array), next: buf.length };
   throw new Error('unterminated zlib stream in pack');
 }
 
@@ -174,9 +181,7 @@ export async function parsePack(
         }
         if (!base) { next.push(e); continue; }
         const data = applyDelta(base.data, e.data);
-        const sha = await sha1Hex([new TextEncoder().encode(`blob ${data.length}\0`), data]);
-        // delta output is always a blob from git's perspective? No: a delta
-        // reproduces its base's type. Materialized type comes from the base.
+        const sha = await sha1Hex([new TextEncoder().encode(`${base.type} ${data.length}\0`), data]);
         const obj: StoredObject = { type: base.type, data };
         bySha.set(sha, obj);
         byStart.set(e.startOfs, obj);

@@ -97,7 +97,7 @@ app.get('/ui', async (c) => {
   return dashboard(c);
 });
 app.post('/ui/login', login);
-app.post('/ui/repos', requireScope('write'), createRepoForm);
+app.post('/ui/repos', requireScope('admin'), createRepoForm);
 
 // Documentation for both audiences from one source: agents ask for
 // markdown (explicitly, or via Accept), people get the rendered page.
@@ -113,6 +113,10 @@ app.get('/llms.txt', () => docsText());
 app.get('/:repo{[^/]+}', repoPage);
 
 // The landing page is the front door; the dashboard stays at /ui.
+// Its fonts and images are static files in public/assets, served by the
+// Workers Assets binding rather than bundled into the script.
+app.get('/assets/*', (c) => c.env.ASSETS.fetch(c.req.raw));
+
 app.get('/', (c) =>
   new Response(LANDING, { headers: { 'Content-Type': 'text/html; charset=utf-8' } })
 );

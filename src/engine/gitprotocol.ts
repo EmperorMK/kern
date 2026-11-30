@@ -10,13 +10,12 @@
  *   REF_DELTA only, one less delta format to resolve on ingest.
  * - No shallow/multi_ack/thin-pack: clones are full, negotiation uses the
  *   classic single-ack flow, and packs arriving for push are self-contained.
- * - Fetches reply ACK/NAK honestly (so clients see real common bases) but
- *   always send the full closure of the wanted refs. Incremental-fetch
- *   trimming is a later optimization; correctness does not depend on it.
+ * - Fetches reply ACK/NAK honestly and omit objects already reachable from
+ *   common `have` commits while returning already-fetched objects in one pass.
  */
 import { decodeCommandSection, decodePktStream, encodePkt, FLUSH_PKT, splitCapabilities } from './packline';
 import { buildPack, concatBytes, parsePack } from './packio';
-import { GitStore, ZERO_SHA } from './store';
+import { GitStore, type StoredObject, ZERO_SHA } from './store';
 
 const AGENT = 'agent=kern/1';
 
@@ -98,16 +97,47 @@ function parseCommitRefs(data: Uint8Array): { tree?: string; parents: string[]; 
   return refs;
 }
 
-/** Every object reachable from the given ids, discovered breadth-first. Gitlinks (submodules) are skipped: their target lives in another repository. */
-export async function objectClosure(store: GitStore, roots: string[]): Promise<Map<string, { type: string }>> {
-  const visited = new Set<string>();
+/**
+ * Every object reachable from `roots` and not reachable from `excludeRoots`,
+ * discovered breadth-first. Gitlinks (submodules) are skipped: their target
+ * lives in another repository.
+ */
+export async function objectClosure(
+  store: GitStore,
+  roots: string[],
+  excludeRoots: string[] = []
+): Promise<Map<string, StoredObject>> {
+  const excluded = new Set<string>();
+  const excludeQueue = [...excludeRoots];
+  while (excludeQueue.length) {
+    const sha = excludeQueue.shift()!;
+    if (excluded.has(sha)) continue;
+    excluded.add(sha);
+    const obj = await store.getObject(sha);
+    if (!obj) continue;
+    if (obj.type === 'commit' || obj.type === 'tag') {
+      const refs = parseCommitRefs(obj.data);
+      if (refs.tree) excludeQueue.push(refs.tree);
+      excludeQueue.push(...refs.parents);
+      if (refs.object) excludeQueue.push(refs.object);
+    } else if (obj.type === 'tree') {
+      for (const e of parseTree(obj.data)) {
+        if (e.mode === '160000') continue; // gitlink
+        excludeQueue.push(e.sha);
+      }
+    }
+  }
+
+  const out = new Map<string, StoredObject>();
+  const seen = new Set<string>();
   const queue = [...roots];
   while (queue.length) {
     const sha = queue.shift()!;
-    if (visited.has(sha)) continue;
-    visited.add(sha);
+    if (seen.has(sha) || excluded.has(sha)) continue;
+    seen.add(sha);
     const obj = await store.getObject(sha);
     if (!obj) throw new Error(`missing object ${sha} referenced by history`);
+    out.set(sha, obj);
     if (obj.type === 'commit' || obj.type === 'tag') {
       const refs = parseCommitRefs(obj.data);
       if (refs.tree) queue.push(refs.tree);
@@ -120,11 +150,6 @@ export async function objectClosure(store: GitStore, roots: string[]): Promise<M
       }
     }
     // blobs have no children
-  }
-  const out = new Map<string, { type: string }>();
-  for (const sha of visited) {
-    const obj = await store.getObject(sha);
-    if (obj) out.set(sha, { type: obj.type });
   }
   return out;
 }
@@ -185,21 +210,15 @@ export async function handleUploadPack(store: GitStore, body: Uint8Array): Promi
       return concatBytes([pkt(`ERR upload-pack: not our ref ${w.sha}\n`), FLUSH_PKT]);
     }
   }
-  // The last have the store actually holds is the common base git expects
-  // acknowledged; honest here even though the pack below is not trimmed.
-  let lastCommon: string | null = null;
+  const commonHaves: string[] = [];
   for (const have of req.haves) {
-    if (await store.hasObject(have)) lastCommon = have;
+    if (await store.hasObject(have)) commonHaves.push(have);
   }
+  const lastCommon = commonHaves.length ? commonHaves[commonHaves.length - 1] : null;
   out.push(pkt(req.done && lastCommon ? `ACK ${lastCommon}\n` : 'NAK\n'));
   if (req.done) {
-    const closure = await objectClosure(store, req.wants.map((w) => w.sha));
-    const objects: { type: any; data: Uint8Array }[] = [];
-    for (const [sha, info] of closure) {
-      const obj = await store.getObject(sha);
-      if (obj) objects.push({ type: obj.type, data: obj.data });
-    }
-    out.push(await buildPack(objects));
+    const closure = await objectClosure(store, req.wants.map((w) => w.sha), commonHaves);
+    out.push(await buildPack([...closure.values()]));
   }
   return concatBytes(out);
 }

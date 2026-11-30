@@ -8,6 +8,9 @@
   "name": "kern",
   "main": "dist/index.mjs",
   "compatibility_date": "2026-10-01",
+  // The landing page's assets live in public/assets and are served by the
+  // ASSETS binding at /assets/*; they are not bundled into the worker script.
+  "assets": { "directory": "./public", "binding": "ASSETS" },
   "durable_objects": {
     "bindings": [
       { "name": "REPOS", "class_name": "KernRepo" },

@@ -8,4 +8,6 @@ export interface Env {
   REPOS: DurableObjectNamespace;
   REGISTRY: DurableObjectNamespace;
   ADMIN_TOKEN: string;
+  /** Static files from public/, served under /assets/: the landing page's fonts and images. */
+  ASSETS: Fetcher;
 }

@@ -13,6 +13,32 @@ import { handleReceivePack, handleUploadPack, smartAdvertisement } from './gitpr
 /** Push bodies are buffered whole before pack parsing; this caps what a single request may carry. */
 const MAX_BODY_BYTES = 64 * 1024 * 1024;
 
+async function readBodyLimited(request: Request, limit: number): Promise<Uint8Array | null> {
+  const cl = request.headers.get('Content-Length');
+  if (cl !== null) {
+    const n = Number(cl);
+    if (Number.isFinite(n) && n > limit) return null;
+  }
+  if (!request.body) return new Uint8Array(0);
+  const reader = request.body.getReader();
+  const chunks: Uint8Array[] = [];
+  let total = 0;
+  while (true) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    total += value.byteLength;
+    if (total > limit) {
+      await reader.cancel();
+      return null;
+    }
+    chunks.push(value);
+  }
+  const out = new Uint8Array(total);
+  let off = 0;
+  for (const c of chunks) { out.set(c, off); off += c.byteLength; }
+  return out;
+}
+
 export class KernRepo {
   private store: DoStore;
 
@@ -42,10 +68,10 @@ export class KernRepo {
 
     if (path.endsWith('/git-upload-pack') || path.endsWith('/git-receive-pack')) {
       const service = path.endsWith('/git-upload-pack') ? 'upload' : 'receive';
-      if ((request.headers.get('Content-Length') ?? '0') && parseInt(request.headers.get('Content-Length')!, 10) > MAX_BODY_BYTES) {
+      const buf = await readBodyLimited(request, MAX_BODY_BYTES);
+      if (!buf) {
         return new Response('pack too large for this server', { status: 413 });
       }
-      const buf = new Uint8Array(await request.arrayBuffer());
       try {
         if (service === 'upload') {
           const out = await handleUploadPack(this.store, buf);
