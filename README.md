@@ -1,3 +1,5 @@
+![Kern](public/assets/kern-wordmark.jpg)
+
 # Kern
 
 Single-owner git forge running on Cloudflare Workers and Durable Objects.
