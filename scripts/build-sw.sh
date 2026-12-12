@@ -10,7 +10,7 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 export PATH=/tmp/kern-toolchain/node/bin:$PATH
 node_modules/.bin/esbuild src/index.ts --bundle --format=iife --global-name=KernNS \
-  --platform=neutral --target=es2022 --outfile=dist/index.sw.js --legal-comments=none \
+  --platform=neutral --target=es2022 --outfile=dist/index.sw.js --loader:.html=text --legal-comments=none \
   --footer:js='class KernRepo extends KernNS.KernRepo {}
 class KernRegistry extends KernNS.KernRegistry {}
 // every form the runtime could resolve the classes by: lexical declaration,
