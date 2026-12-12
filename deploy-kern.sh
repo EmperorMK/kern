@@ -8,7 +8,7 @@ set -euo pipefail
 : "${CF_API_TOKEN:?export CF_API_TOKEN=<your Cloudflare API token> first}"
 ACCOUNT_ID="44a1ecaec103e8647173ede4e002fc26"
 ZONE_ID="cc9eb1eb41aa7894b3493d3017669f04"
-ADMIN_TOKEN="${ADMIN_TOKEN:-ADMIN_TOKEN_REDACTED}"
+ADMIN_TOKEN="${ADMIN_TOKEN:?export ADMIN_TOKEN=<the worker admin token> first}"
 [ -f index.mjs ] || { echo "run this from the folder holding index.mjs"; exit 1; }
 METADATA='{"main_module":"index.mjs","compatibility_date":"2026-10-01","bindings":[{"type":"durable_object_namespace","name":"REPOS","class_name":"KernRepo"},{"type":"durable_object_namespace","name":"REGISTRY","class_name":"KernRegistry"},{"type":"secret_text","name":"ADMIN_TOKEN","text":"'"$ADMIN_TOKEN"'"}],"migrations":{"new_tag":"v1","new_sqlite_classes":["KernRepo","KernRegistry"]}}'
 echo "== uploading worker kern =="
