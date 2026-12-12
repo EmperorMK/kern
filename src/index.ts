@@ -104,9 +104,9 @@ app.post('/ui/repos', requireScope('admin'), createRepoForm);
 app.get('/docs', (c) => {
   const wants = c.req.query('format') === 'md' ||
     (c.req.header('Accept') ?? '').includes('text/markdown');
-  return wants ? docsText() : docsPage();
+  return wants ? docsText(c) : docsPage(c);
 });
-app.get('/llms.txt', () => docsText());
+app.get('/llms.txt', docsText);
 
 // A repo's own page, registered after the static routes above so /ui, /docs
 // and /kern/* are never shadowed by the parameter.

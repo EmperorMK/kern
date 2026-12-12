@@ -17,19 +17,19 @@ import { audit } from './db';
  */
 
 const FONT_FACE = `
-@font-face{font-family:Inter;font-style:normal;font-weight:100 900;font-display:swap;src:url("https://decimal.app/_next/static/immutable/media/a440747434783fbe-s.3ykghqjb5ppsz.woff2")format("woff2");unicode-range:U+460-52F,U+1C80-1C8A,U+20B4,U+2DE0-2DFF,U+A640-A69F,U+FE2E-FE2F}
-@font-face{font-family:Inter;font-style:normal;font-weight:100 900;font-display:swap;src:url("https://decimal.app/_next/static/immutable/media/3aa4d934eba90e8b-s.0lmgotk6waklk.woff2")format("woff2");unicode-range:U+301,U+400-45F,U+490-491,U+4B0-4B1,U+2116}
-@font-face{font-family:Inter;font-style:normal;font-weight:100 900;font-display:swap;src:url("https://decimal.app/_next/static/immutable/media/1ce0dcbf49a4d2fc-s.0ec3e76flwb9j.woff2")format("woff2");unicode-range:U+1F??}
-@font-face{font-family:Inter;font-style:normal;font-weight:100 900;font-display:swap;src:url("https://decimal.app/_next/static/immutable/media/2edaebbda2e96a79-s.3l17ub4npw-5z.woff2")format("woff2");unicode-range:U+370-377,U+37A-37F,U+384-38A,U+38C,U+38E-3A1,U+3A3-3FF}
-@font-face{font-family:Inter;font-style:normal;font-weight:100 900;font-display:swap;src:url("https://decimal.app/_next/static/immutable/media/704a14dc8309e245-s.2_16a3jj3m9yb.woff2")format("woff2");unicode-range:U+102-103,U+110-111,U+128-129,U+168-169,U+1A0-1A1,U+1AF-1B0,U+300-301,U+303-304,U+308-309,U+323,U+329,U+1EA0-1EF9,U+20AB}
-@font-face{font-family:Inter;font-style:normal;font-weight:100 900;font-display:swap;src:url("https://decimal.app/_next/static/immutable/media/c88e89b5552bf96c-s.3xt4epvyjlv6l.woff2")format("woff2");unicode-range:U+100-2BA,U+2BD-2C5,U+2C7-2CC,U+2CE-2D7,U+2DD-2FF,U+304,U+308,U+329,U+1D00-1DBF,U+1E00-1E9F,U+1EF2-1EFF,U+2020,U+20A0-20AB,U+20AD-20C4,U+2113,U+2C60-2C7F,U+A720-A7FF}
-@font-face{font-family:Inter;font-style:normal;font-weight:100 900;font-display:swap;src:url("https://decimal.app/_next/static/immutable/media/234d9015b631dab9-s.p.10f31zp4gc5wb.woff2")format("woff2");unicode-range:U+??,U+131,U+152-153,U+2BB-2BC,U+2C6,U+2DA,U+2DC,U+304,U+308,U+329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD}
-@font-face{font-family:Geist Mono;font-style:normal;font-weight:100 900;font-display:swap;src:url("https://decimal.app/_next/static/immutable/media/5ce348bf30bf5439-s.27spqqad3wyeo.woff2")format("woff2");unicode-range:U+460-52F,U+1C80-1C8A,U+20B4,U+2DE0-2DFF,U+A640-A69F,U+FE2E-FE2F}
-@font-face{font-family:Geist Mono;font-style:normal;font-weight:100 900;font-display:swap;src:url("https://decimal.app/_next/static/immutable/media/4fa387ec64143e14-s.3f4zuumv8svu0.woff2")format("woff2");unicode-range:U+301,U+400-45F,U+490-491,U+4B0-4B1,U+2116}
-@font-face{font-family:Geist Mono;font-style:normal;font-weight:100 900;font-display:swap;src:url("https://decimal.app/_next/static/immutable/media/6306c77e7c8268e4-s.34r5yzckw0h2s.woff2")format("woff2");unicode-range:U+2000-2001,U+2004-2008,U+200A,U+23B8-23BD,U+2500-259F}
-@font-face{font-family:Geist Mono;font-style:normal;font-weight:100 900;font-display:swap;src:url("https://decimal.app/_next/static/immutable/media/7d817b4c03b0c5f1-s.2jyz_zw3a8jit.woff2")format("woff2");unicode-range:U+102-103,U+110-111,U+128-129,U+168-169,U+1A0-1A1,U+1AF-1B0,U+300-301,U+303-304,U+308-309,U+323,U+329,U+1EA0-1EF9,U+20AB}
-@font-face{font-family:Geist Mono;font-style:normal;font-weight:100 900;font-display:swap;src:url("https://decimal.app/_next/static/immutable/media/bbc41e54d2fcbd21-s.30bdpjkrtcces.woff2")format("woff2");unicode-range:U+100-2BA,U+2BD-2C5,U+2C7-2CC,U+2CE-2D7,U+2DD-2FF,U+304,U+308,U+329,U+1D00-1DBF,U+1E00-1E9F,U+1EF2-1EFF,U+2020,U+20A0-20AB,U+20AD-20C4,U+2113,U+2C60-2C7F,U+A720-A7FF}
-@font-face{font-family:Geist Mono;font-style:normal;font-weight:100 900;font-display:swap;src:url("https://decimal.app/_next/static/immutable/media/797e433ab948586e-s.p.1v5bejj26fx9h.woff2")format("woff2");unicode-range:U+??,U+131,U+152-153,U+2BB-2BC,U+2C6,U+2DA,U+2DC,U+304,U+308,U+329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD}`;
+@font-face{font-family:Inter;font-style:normal;font-weight:100 900;font-display:swap;src:url("/assets/fonts/ui/a440747434783fbe-s.3ykghqjb5ppsz.woff2")format("woff2");unicode-range:U+460-52F,U+1C80-1C8A,U+20B4,U+2DE0-2DFF,U+A640-A69F,U+FE2E-FE2F}
+@font-face{font-family:Inter;font-style:normal;font-weight:100 900;font-display:swap;src:url("/assets/fonts/ui/3aa4d934eba90e8b-s.0lmgotk6waklk.woff2")format("woff2");unicode-range:U+301,U+400-45F,U+490-491,U+4B0-4B1,U+2116}
+@font-face{font-family:Inter;font-style:normal;font-weight:100 900;font-display:swap;src:url("/assets/fonts/ui/1ce0dcbf49a4d2fc-s.0ec3e76flwb9j.woff2")format("woff2");unicode-range:U+1F??}
+@font-face{font-family:Inter;font-style:normal;font-weight:100 900;font-display:swap;src:url("/assets/fonts/ui/2edaebbda2e96a79-s.3l17ub4npw-5z.woff2")format("woff2");unicode-range:U+370-377,U+37A-37F,U+384-38A,U+38C,U+38E-3A1,U+3A3-3FF}
+@font-face{font-family:Inter;font-style:normal;font-weight:100 900;font-display:swap;src:url("/assets/fonts/ui/704a14dc8309e245-s.2_16a3jj3m9yb.woff2")format("woff2");unicode-range:U+102-103,U+110-111,U+128-129,U+168-169,U+1A0-1A1,U+1AF-1B0,U+300-301,U+303-304,U+308-309,U+323,U+329,U+1EA0-1EF9,U+20AB}
+@font-face{font-family:Inter;font-style:normal;font-weight:100 900;font-display:swap;src:url("/assets/fonts/ui/c88e89b5552bf96c-s.3xt4epvyjlv6l.woff2")format("woff2");unicode-range:U+100-2BA,U+2BD-2C5,U+2C7-2CC,U+2CE-2D7,U+2DD-2FF,U+304,U+308,U+329,U+1D00-1DBF,U+1E00-1E9F,U+1EF2-1EFF,U+2020,U+20A0-20AB,U+20AD-20C4,U+2113,U+2C60-2C7F,U+A720-A7FF}
+@font-face{font-family:Inter;font-style:normal;font-weight:100 900;font-display:swap;src:url("/assets/fonts/ui/234d9015b631dab9-s.p.10f31zp4gc5wb.woff2")format("woff2");unicode-range:U+??,U+131,U+152-153,U+2BB-2BC,U+2C6,U+2DA,U+2DC,U+304,U+308,U+329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD}
+@font-face{font-family:Geist Mono;font-style:normal;font-weight:100 900;font-display:swap;src:url("/assets/fonts/ui/5ce348bf30bf5439-s.27spqqad3wyeo.woff2")format("woff2");unicode-range:U+460-52F,U+1C80-1C8A,U+20B4,U+2DE0-2DFF,U+A640-A69F,U+FE2E-FE2F}
+@font-face{font-family:Geist Mono;font-style:normal;font-weight:100 900;font-display:swap;src:url("/assets/fonts/ui/4fa387ec64143e14-s.3f4zuumv8svu0.woff2")format("woff2");unicode-range:U+301,U+400-45F,U+490-491,U+4B0-4B1,U+2116}
+@font-face{font-family:Geist Mono;font-style:normal;font-weight:100 900;font-display:swap;src:url("/assets/fonts/ui/6306c77e7c8268e4-s.34r5yzckw0h2s.woff2")format("woff2");unicode-range:U+2000-2001,U+2004-2008,U+200A,U+23B8-23BD,U+2500-259F}
+@font-face{font-family:Geist Mono;font-style:normal;font-weight:100 900;font-display:swap;src:url("/assets/fonts/ui/7d817b4c03b0c5f1-s.2jyz_zw3a8jit.woff2")format("woff2");unicode-range:U+102-103,U+110-111,U+128-129,U+168-169,U+1A0-1A1,U+1AF-1B0,U+300-301,U+303-304,U+308-309,U+323,U+329,U+1EA0-1EF9,U+20AB}
+@font-face{font-family:Geist Mono;font-style:normal;font-weight:100 900;font-display:swap;src:url("/assets/fonts/ui/bbc41e54d2fcbd21-s.30bdpjkrtcces.woff2")format("woff2");unicode-range:U+100-2BA,U+2BD-2C5,U+2C7-2CC,U+2CE-2D7,U+2DD-2FF,U+304,U+308,U+329,U+1D00-1DBF,U+1E00-1E9F,U+1EF2-1EFF,U+2020,U+20A0-20AB,U+20AD-20C4,U+2113,U+2C60-2C7F,U+A720-A7FF}
+@font-face{font-family:Geist Mono;font-style:normal;font-weight:100 900;font-display:swap;src:url("/assets/fonts/ui/797e433ab948586e-s.p.1v5bejj26fx9h.woff2")format("woff2");unicode-range:U+??,U+131,U+152-153,U+2BB-2BC,U+2C6,U+2DA,U+2DC,U+304,U+308,U+329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD}`;
 
 const CSS = `
 :root { color-scheme: light; }
@@ -130,6 +130,11 @@ function htmlResponse(page: string, status = 200): Response {
   return new Response(page, { status, headers: { 'Content-Type': 'text/html; charset=utf-8' } });
 }
 
+/** The deployment's own origin, so docs and clone hints never name a host that isn't this one. */
+function originOf(c: Context<AppEnv>): string {
+  return new URL(c.req.url).origin;
+}
+
 function escapeHtml(s: string): string {
   return s.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;').replaceAll('"', '&quot;');
 }
@@ -225,31 +230,33 @@ export async function login(c: Context<AppEnv>): Promise<Response> {
   return c.redirect('/ui', 303);
 }
 
-export function docsMarkdown(): string {
+export function docsMarkdown(origin: string): string {
+  const base = origin.replace(/\/$/, '');
+  const host = new URL(base).host;
   return `# Kern
 
 Kern is a single-owner git forge running on Cloudflare Workers. Every
 repository is private from birth; publishing is an explicit act, and nothing
 here is pushed to any external git host.
 
-Base URL: https://kern.auxlo.xyz
+Base URL: ${base}
 
 ## Quickstart
 
 \`\`\`
 # is the forge up?
-curl https://kern.auxlo.xyz/kern/health
+curl ${base}/kern/health
 
 # create a repo (admin credential required)
 curl -u admin:$ADMIN_TOKEN -H "Content-Type: application/json" \\
-  -d '{"name":"myrepo"}' https://kern.auxlo.xyz/kern/repos
+  -d '{"name":"myrepo"}' ${base}/kern/repos
 
 # mint a token for git and API use; the plaintext is returned exactly once
 curl -u admin:$ADMIN_TOKEN -H "Content-Type: application/json" \\
-  -d '{"name":"me","scope":"write"}' https://kern.auxlo.xyz/kern/tokens
+  -d '{"name":"me","scope":"write"}' ${base}/kern/tokens
 
 # use it
-git clone https://me:<token>@kern.auxlo.xyz/myrepo.git
+git clone https://me:<token>@${host}/myrepo.git
 \`\`\`
 
 ## Authentication
@@ -282,7 +289,7 @@ Scopes nest strictly: admin includes write, write includes read.
 Standard git Smart HTTP over HTTPS:
 
 \`\`\`
-git clone https://<user>:<token>@kern.auxlo.xyz/<repo>.git
+git clone https://<user>:<token>@${host}/<repo>.git
 \`\`\`
 
 Routes: GET /<repo>.git/info/refs, POST /<repo>.git/git-upload-pack, and
@@ -315,7 +322,7 @@ src/engine/index.ts is the swap point for storage.
 This page is served as markdown at /llms.txt, and at /docs when the request
 prefers text/markdown or asks for ?format=md. Admin actions (repo create,
 token mint, token revoke) are recorded in the registry's audit log.
-`;
+`.replaceAll('${base}', origin.replace(/\/$/, ''));
 }
 
 /** Renders the subset of markdown docsMarkdown() uses. Deliberately small: new constructs get added here when the doc needs them, not before. */
@@ -360,15 +367,15 @@ function mdToHtml(md: string): string {
 
 
 
-export function docsPage(): Response {
+export function docsPage(c: Context<AppEnv>): Response {
   return htmlResponse(chrome('Docs', `
 <main class="narrow">
-  <div class="docs">${mdToHtml(docsMarkdown())}</div>
+  <div class="docs">${mdToHtml(docsMarkdown(originOf(c)))}</div>
 </main>`, { active: 'docs' }));
 }
 
-export function docsText(): Response {
-  return new Response(docsMarkdown(), {
+export function docsText(c: Context<AppEnv>): Response {
+  return new Response(docsMarkdown(originOf(c)), {
     headers: { 'Content-Type': 'text/markdown; charset=utf-8' },
   });
 }
@@ -383,7 +390,7 @@ export async function repoPage(c: Context<AppEnv>): Promise<Response> {
   const token = await resolveToken(c);
   const repo = await getRepo(c.env, name);
   if (!repo || (repo.is_private && !token)) return notFoundPage();
-  const clone = `git clone https://kern.auxlo.xyz/${repo.name}.git`;
+  const clone = `git clone ${originOf(c)}/${repo.name}.git`;
   const vis = repo.is_private
     ? '<p class="lede" style="font-weight:400">Reads need a Kern token.</p>'
     : '<p class="lede" style="font-weight:400">Anyone can clone or fetch this repo; pushes still need a write token.</p>';

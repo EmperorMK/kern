@@ -30,18 +30,21 @@ or any external git host.
 
 ## Deploy
 
-Deploy runs wrangler from the machine holding the forge's Cloudflare identity,
-authenticating with the OAuth device flow (`wrangler login --device`); the
-owner approves the device code in a browser and the token is cached in the
-wrangler config. `npm run build` emits dist/index.mjs (ES modules; wrangler
-stamps the module part correctly, which the raw Cloudflare API path could not:
-every available non-wrangler upload route sends application/javascript, which
-Cloudflare parses as CommonJS, so module bundles must go through wrangler or
-curl). `npm run deploy` uploads dist/index.mjs, applies the Durable Object
-migrations from wrangler.jsonc and attaches kern.auxlo.xyz. The admin token is
-a secret, not a var: `wrangler secret put ADMIN_TOKEN`. Nothing is ever pushed
-to a remote; the repository has none. `npm run typecheck` gates every change;
-`npm run test` runs the engine end-to-end against real git.
+Anyone runs their own instance: Kern is single-owner by design, so a
+deployment is one admin token and one Cloudflare account, with no shared
+state between instances.
+
+```sh
+wrangler login                                  # OAuth device flow
+npm install && npm run build                    # dist/index.mjs
+wrangler secret put ADMIN_TOKEN                 # generate one, e.g. openssl rand -hex 32
+wrangler deploy                                # DO migrations from wrangler.jsonc
+```
+
+`npm run deploy` is the same as `wrangler deploy`. With no route configured
+the worker lands on `<worker>.<account>.workers.dev`; add your own custom
+domain in wrangler.jsonc if you want one. `npm run typecheck` gates every
+change; `npm run test` runs the engine end-to-end against real git.
 
 ## Docs
 

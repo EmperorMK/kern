@@ -17,7 +17,10 @@
       { "name": "REGISTRY", "class_name": "KernRegistry" }
     ]
   },
-  "routes": [{ "pattern": "kern.auxlo.xyz", "custom_domain": true }],
+  // Deployed to <worker>.<account>.workers.dev by default. Add your own
+  // custom domain here if you want one, e.g.
+  // "routes": [{ "pattern": "git.example.com", "custom_domain": true }],
+  "workers_dev": true,
   "migrations": [
     { "tag": "v1", "new_sqlite_classes": ["KernRepo", "KernRegistry"] }
   ]
